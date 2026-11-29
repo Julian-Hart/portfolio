@@ -1,24 +1,21 @@
 import { useEffect } from "react";
 import type { Action, Arcade } from "../arcade/machine";
 
+// The A and B keys match the A/B labels on the screen and the cabinet.
 const KEYMAP: Record<string, Action> = {
   ArrowUp: "up",
-  KeyW: "up",
   ArrowDown: "down",
-  KeyS: "down",
   ArrowLeft: "left",
-  KeyA: "left",
   ArrowRight: "right",
-  KeyD: "right",
+  KeyA: "a",
   Enter: "a",
   NumpadEnter: "a",
   Space: "a",
   KeyZ: "a",
-  KeyJ: "a",
+  KeyB: "b",
   Escape: "b",
   Backspace: "b",
   KeyX: "b",
-  KeyK: "b",
   KeyP: "start",
 };
 

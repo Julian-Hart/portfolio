@@ -15,9 +15,9 @@ a small space shooter with a local high-score table.
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Move / navigate | Arrows or WASD | D-pad |
-| Select / fire | Enter, Space, Z | A |
-| Back / pause | Esc, Backspace, X | B |
+| Move / navigate | Arrow keys | D-pad |
+| Select / fire | A, Enter, Space, Z | A |
+| Back / pause | B, Esc, Backspace, X | B |
 | Start | Enter or P | START |
 
 The mouse works on the cabinet screen too: hover and click menu items, and scroll pages with the wheel.
