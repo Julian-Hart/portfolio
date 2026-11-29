@@ -1,8 +1,39 @@
-# React + Vite
+# Julian Hart: Arcade Portfolio
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+My portfolio as a playable 3D arcade cabinet, alone in a dark void. Click the machine to step up to it, then browse
+my experience, projects, skills and resume from the cabinet's CRT screen, or play **Bug Blaster**,
+a small space shooter with a local high-score table.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- React 19 + Vite + TypeScript
+- Three.js via react-three-fiber, with bloom/grain post-processing, all in grayscale
+- Everything is generated in code: the cabinet model, every texture, the CRT shader, and all
+  sound effects and chiptune music (Web Audio). The only static assets are the pixel font and the resume PDF.
+
+## Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Move / navigate | Arrows or WASD | D-pad |
+| Select / fire | Enter, Space, Z | A |
+| Back / pause | Esc, Backspace, X | B |
+| Start | Enter or P | START |
+
+The mouse works on the cabinet screen too: hover and click menu items, and scroll pages with the wheel.
+
+## Where things live
+
+- `src/data/resume.ts`: all portfolio content (edit this to update the site)
+- `src/arcade/`: the screen "OS": menu, pages, the game, audio, high scores
+- `src/three/`: the 3D room, cabinet model, procedural textures and CRT shader
+- `src/ui/`: DOM overlay: touch controls, phone view, screen-reader content
+- `public/Julian-Hart-Resume.pdf`: the resume served by the Resume screen
+
+## Develop
+
+```sh
+npm install
+npm run dev
+npm run build
+```
