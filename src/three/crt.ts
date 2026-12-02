@@ -25,6 +25,13 @@ const fragment = /* glsl */ `
     return uv * 0.5 + 0.5;
   }
 
+  // The screen canvas is uploaded as-is (no flip, no colour conversion), which is
+  // the browser's fast upload path, so both are done here instead.
+  vec3 tex(vec2 p) {
+    vec3 c = texture2D(map, vec2(p.x, 1.0 - p.y)).rgb;
+    return pow(c, vec3(2.2));
+  }
+
   float rand(vec2 co) {
     return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
   }
@@ -46,14 +53,14 @@ const fragment = /* glsl */ `
       return;
     }
 
-    vec3 col = texture2D(map, uv).rgb;
+    vec3 col = tex(uv);
 
     // soft phosphor glow from neighbouring texels
     vec2 px = 1.0 / uRes;
-    vec3 glow = texture2D(map, uv + vec2(px.x * 1.5, 0.0)).rgb
-              + texture2D(map, uv - vec2(px.x * 1.5, 0.0)).rgb
-              + texture2D(map, uv + vec2(0.0, px.y * 1.5)).rgb
-              + texture2D(map, uv - vec2(0.0, px.y * 1.5)).rgb;
+    vec3 glow = tex(uv + vec2(px.x * 1.5, 0.0))
+              + tex(uv - vec2(px.x * 1.5, 0.0))
+              + tex(uv + vec2(0.0, px.y * 1.5))
+              + tex(uv - vec2(0.0, px.y * 1.5));
     col += glow * 0.05 * uCrt;
 
     // Scanlines, faded out when a texel row is smaller than ~2 screen pixels

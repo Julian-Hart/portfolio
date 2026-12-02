@@ -7,7 +7,7 @@ a small space shooter with a local high-score table.
 ## Stack
 
 - React 19 + Vite + TypeScript
-- Three.js via react-three-fiber, with bloom/grain post-processing, all in grayscale
+- Three.js via react-three-fiber, all in grayscale. Grain and vignette are CSS layers, and the arcade screen redraws on its own loop (15–60 fps as needed) so the 3D scene stays cheap
 - Everything is generated in code: the cabinet model, every texture, the CRT shader, and all
   sound effects and chiptune music (Web Audio). The only static assets are the pixel font and the resume PDF.
 

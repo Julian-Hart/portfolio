@@ -62,6 +62,12 @@ function ArcadeApp({ arcade }: { arcade: Arcade }) {
 
   useKeyboard(arcade, zoomed, zoomIn);
   useEffect(() => arcade.onExit(zoomOut), [arcade, zoomOut]);
+
+  // The arcade runs on its own loop so it keeps going while the 3D scene is paused.
+  useEffect(() => {
+    arcade.start();
+    return () => arcade.stop();
+  }, [arcade]);
   useEffect(() => {
     if (!zoomed) arcade.pause();
   }, [zoomed, arcade]);
@@ -82,13 +88,20 @@ function ArcadeApp({ arcade }: { arcade: Arcade }) {
   const showTouch = coarse && zoomed && (arrived || flat);
   const inGame = sceneId === "game";
 
+  // Redraw the screen only as often as it's useful: smooth for the game,
+  // 30 fps for menus, and slowly when it's just a small screen in the distance.
+  useEffect(() => {
+    arcade.renderHz = !zoomed ? 15 : inGame ? 60 : 30;
+  }, [arcade, zoomed, inGame]);
+
   return (
     <div className={`app ${settings.crt ? "crt-on" : ""} ${zoomed ? "is-zoomed" : ""}`}>
       <Canvas
         className="gl"
         shadows={!lite}
-        dpr={lite ? [1, 1.5] : [1, 2]}
-        gl={{ antialias: lite, powerPreference: "high-performance" }}
+        dpr={[1, lite ? 1.25 : 1.5]}
+        frameloop={flat ? "never" : "always"}
+        gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
         camera={{ position: [1.05, 1.55, 3.15], fov: 40, near: 0.05, far: 40 }}
         onCreated={() => setTimeout(() => setReady(true), 350)}
         aria-hidden
@@ -97,7 +110,6 @@ function ArcadeApp({ arcade }: { arcade: Arcade }) {
           arcade={arcade}
           zoomed={zoomed}
           lite={lite}
-          crt={settings.crt}
           onZoomRequest={zoomIn}
           onArrive={onArrive}
         />
@@ -109,6 +121,7 @@ function ArcadeApp({ arcade }: { arcade: Arcade }) {
         </div>
       )}
 
+      <div className="vignette" aria-hidden />
       <div className="static-overlay" aria-hidden />
 
       <header className="topbar">

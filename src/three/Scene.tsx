@@ -1,10 +1,9 @@
 // One arcade cabinet under a spotlight in a black void: camera moves, lights,
-// the playable cabinet and post-processing.
+// the playable cabinet, and automatic quality scaling. Grain and vignette are
+// CSS layers (see styles.css) so the GPU only draws the scene once per frame.
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
-import { BlendFunction, ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { Arcade } from "../arcade/machine";
 import { CAB_W, Cabinet, SCREEN_H, SCREEN_W, crtCurve } from "./Cabinet";
@@ -17,13 +16,15 @@ interface SceneProps {
   arcade: Arcade;
   zoomed: boolean;
   lite: boolean;
-  crt: boolean;
   onZoomRequest: () => void;
   onArrive: (arrived: boolean) => void;
 }
 
-export function ArcadeScene({ arcade, zoomed, lite, crt, onZoomRequest, onArrive }: SceneProps) {
+export function ArcadeScene({ arcade, zoomed, lite, onZoomRequest, onArrive }: SceneProps) {
   const anchor = useRef<THREE.Object3D>(null);
+  const getThree = useThree((s) => s.get);
+  // dev-only handle for profiling from the browser console
+  if (import.meta.env.DEV) (window as unknown as { __getThree: typeof getThree }).__getThree = getThree;
   return (
     <>
       <color attach="background" args={[VOID]} />
@@ -32,16 +33,57 @@ export function ArcadeScene({ arcade, zoomed, lite, crt, onZoomRequest, onArrive
       <Lights lite={lite} />
       <Floor />
       <MainCabinet arcade={arcade} zoomed={zoomed} anchor={anchor} onZoomRequest={onZoomRequest} />
-      {!lite && (
-        <EffectComposer multisampling={4}>
-          <Bloom mipmapBlur intensity={zoomed ? 0.3 : 0.5} luminanceThreshold={0.9} luminanceSmoothing={0.2} radius={0.6} />
-          <Noise premultiply opacity={crt ? 0.3 : 0} blendFunction={BlendFunction.SCREEN} />
-          <Vignette offset={0.25} darkness={0.85} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        </EffectComposer>
-      )}
+      <StaticShadows />
+      <AdaptiveResolution />
     </>
   );
+}
+
+/** Nothing in the scene moves enough to need a fresh shadow map every frame. */
+function StaticShadows() {
+  const gl = useThree((s) => s.gl);
+  const frames = useRef(0);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+  }, [gl]);
+  useFrame(() => {
+    // re-render the shadow a few times while textures/materials settle in
+    if (frames.current < 3) {
+      frames.current++;
+      gl.shadowMap.needsUpdate = true;
+    }
+  });
+  return null;
+}
+
+/**
+ * On high-DPI screens, lowers the render resolution toward 1x if frames are
+ * running slow. It never goes below 1x (a 30 fps battery-saver cap would
+ * otherwise make the page blurry) and never steps back up.
+ */
+function AdaptiveResolution() {
+  const setDpr = useThree((s) => s.setDpr);
+  const dpr = useThree((s) => s.viewport.dpr);
+  const samples = useRef<number[]>([]);
+  const cooldown = useRef(1.5);
+  useFrame((_, dt) => {
+    if (cooldown.current > 0) {
+      cooldown.current -= dt;
+      return;
+    }
+    samples.current.push(dt);
+    if (samples.current.length < 90) return;
+    const sorted = samples.current.slice().sort((a, b) => a - b);
+    samples.current = [];
+    const median = sorted[Math.floor(sorted.length / 2)];
+    // slower than ~45 fps: drop resolution one step
+    if (median > 1 / 45 && dpr > 1) {
+      setDpr(Math.max(1, Math.round((dpr - 0.25) * 100) / 100));
+      cooldown.current = 1;
+    }
+  });
+  return null;
 }
 
 // ---- camera ----------------------------------------------------------------------
@@ -130,28 +172,35 @@ function MainCabinet({
 }) {
   const { texture, material } = useMemo(() => {
     const texture = new THREE.CanvasTexture(arcade.canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    // Uploaded unflipped and without colour conversion (the GPU's fast path);
+    // the CRT shader flips it and converts to linear itself.
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
     texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.anisotropy = 8;
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
     const material = createCrtMaterial(texture, arcade.w, arcade.h);
     return { texture, material };
   }, [arcade]);
 
   const marquee = useMemo(() => marqueeTexture("JULIAN HART", "SOFTWARE ENGINEER"), []);
   const sizeVersion = useRef(arcade.sizeVersion);
+  const drawn = useRef(-1);
   const boost = useRef(0);
   const hover = useRef(false);
   const power = useRef(0);
 
   useFrame((_, dt) => {
-    arcade.frame(dt);
+    // The arcade runs its own loop; only re-upload when it has drawn something new.
     if (sizeVersion.current !== arcade.sizeVersion) {
       sizeVersion.current = arcade.sizeVersion;
       texture.dispose();
       material.uniforms.uRes.value.set(arcade.w, arcade.h);
     }
-    texture.needsUpdate = true;
+    if (drawn.current !== arcade.version) {
+      drawn.current = arcade.version;
+      texture.needsUpdate = true;
+    }
     const u = material.uniforms;
     u.uTime.value += dt;
     power.current = Math.min(1, power.current + dt * 0.9);
@@ -169,7 +218,7 @@ function MainCabinet({
   };
 
   const setCursor = (c: string) => {
-    document.body.style.cursor = c;
+    if (document.body.style.cursor !== c) document.body.style.cursor = c;
   };
 
   return (

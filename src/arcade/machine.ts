@@ -75,6 +75,7 @@ export class Arcade {
     this.canvas.height = h;
     this.g = new Gfx(this.canvas, w, h);
     this.sizeVersion++;
+    this.sinceDraw = Infinity;
     for (const s of this.stack) s.resize?.();
   }
 
@@ -130,6 +131,7 @@ export class Arcade {
     this.audio.unlock();
     if (!repeat) this.held.add(a);
     this.top.action?.(a, repeat);
+    this.sinceDraw = Infinity; // show the response on the very next frame
   }
 
   release(a: Action) {
@@ -204,16 +206,56 @@ export class Arcade {
 
   // ---- frame ------------------------------------------------------------
 
-  frame(dt: number) {
+  /** Bumped every time the screen is redrawn; the 3D texture only re-uploads when it changes. */
+  version = 0;
+  /** How many times a second the screen is redrawn. The simulation still steps every frame. */
+  renderHz = 30;
+  private sinceDraw = Infinity;
+  private raf = 0;
+
+  /** Runs the machine on its own animation loop, independent of the 3D renderer. */
+  start() {
+    if (this.raf) return;
+    let last = 0;
+    const loop = (now: number) => {
+      this.step(last ? (now - last) / 1000 : 0);
+      last = now;
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
+  /** Advance the simulation, and redraw the screen if it is due. */
+  step(dt: number) {
     dt = Math.min(dt, 1 / 20);
     this.t += dt;
-    const scene = this.top;
-    scene.update(dt);
-    scene.render(this.g);
+    this.top.update(dt);
+    if (this.wipe > 0) this.wipe -= dt;
+    if (this.toastTime > 0) this.toastTime -= dt;
+    this.sinceDraw += dt;
+    if (this.sinceDraw >= 1 / this.renderHz - 0.004) {
+      this.sinceDraw = 0;
+      this.draw();
+    }
+  }
+
+  /** Step and draw unconditionally (used by tests and benchmarks). */
+  frame(dt: number) {
+    this.step(dt);
+    this.draw();
+  }
+
+  private draw() {
+    this.top.render(this.g);
+    this.version++;
 
     const g = this.g;
     if (this.wipe > 0) {
-      this.wipe -= dt;
       const k = Math.max(0, this.wipe / 0.16);
       for (let y = 0; y < this.h; y += 4) {
         if ((y / 4) % 2 === 0) g.rect(0, y, this.w * k, 2, C.bg);
@@ -221,7 +263,6 @@ export class Arcade {
       }
     }
     if (this.toastTime > 0) {
-      this.toastTime -= dt;
       const tw = g.textWidth(this.toastText) + 16;
       const x = (this.w - tw) / 2;
       const y = this.h - 34;
@@ -238,6 +279,7 @@ export class Arcade {
   }
 
   changed() {
+    this.sinceDraw = Infinity;
     this.state = this.snapshot();
     for (const l of this.listeners) l();
   }
